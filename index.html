@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>自定义聊天字卡生成器</title>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body {
+      font-family:"PingFang SC","Microsoft YaHei",sans-serif;
+      background:#1e1e2e;
+      color:#ccc;
+      min-height:100vh;
+      display:flex;
+      flex-direction:column;
+    }
+
+    /* 封面样式 */
+    .cover {
+      position:fixed;
+      top:0; left:0; right:0; bottom:0;
+      background:#1e1e2e;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      justify-content:center;
+      z-index:9999;
+      cursor:pointer;
+      transition: opacity 0.4s;
+    }
+    .cover.hidden {
+      opacity:0;
+      pointer-events:none;
+    }
+    .cover-title {
+      font-size:72px;
+      font-weight:bold;
+      color:#fff;
+      letter-spacing:12px;
+      user-select:none;
+    }
+    .cover-sub {
+      font-size:16px;
+      color:#aaa;
+      margin-top:12px;
+      letter-spacing:4px;
+    }
+    .cover-btn {
+      margin-top:40px;
+      padding:12px 36px;
+      background:transparent;
+      border:1px solid #fff;
+      color:#fff;
+      font-size:16px;
+      letter-spacing:4px;
+      cursor:pointer;
+      border-radius:6px;
+      transition: background 0.3s, color 0.3s;
+    }
+    .cover-btn:hover {
+      background:#fff;
+      color:#1e1e2e;
+    }
+
+    /* 主界面样式 */
+    .app-container {
+      display:flex;
+      flex:1;
+      max-width:1200px;
+      margin:0 auto;
+      width:100%;
+    }
+    .settings-panel {
+      width:340px;
+      background:#282a36;
+      padding:20px;
+      overflow-y:auto;
+      height:100vh;
+      position:sticky;
+      top:0;
+      border-right:1px solid #44475a;
+    }
+    .settings-panel h2 {
+      font-size:20px;
+      color:#f8f8f2;
+      margin-bottom:16px;
+      text-align:center;
+    }
+    .form-group { margin-bottom:16px; }
+    .form-group label { display:block; font-size:13px; color:#bd93f9; margin-bottom:4px; }
+    .form-group input, .form-group select, .form-group textarea {
+      width:100%;
+      padding:8px 10px;
+      background:#1e1e2e;
+      border:1px solid #44475a;
+      border-radius:6px;
+      color:#f8f8f2;
+      font-size:14px;
+      outline:none;
+    }
+    .form-group textarea { resize:vertical; min-height:60px; }
+    .btn { padding:8px 16px; border:none; border-radius:6px; cursor:pointer; font-size:14px; font-weight:600; }
+    .btn-primary { background:#6272a4; color:white; }
+    .btn-primary:hover { background:#7081c7; }
+    .btn-danger { background:#ff5555; color:white; }
+    .btn-sm { padding:4px 10px; font-size:12px; }
+    .theme-selector { display:flex; gap:8px; margin-top:6px; }
+    .theme-dot { width:28px; height:28px; border-radius:50%; cursor:pointer; border:2px solid transparent; }
+    .theme-dot.active { border-color:white; }
+    .preview-area { flex:1; padding:20px; display:flex; flex-direction:column; align-items:center; }
+    .chat-window { width:100%; max-width:600px; background:#f0f2f5; border-radius:16px; overflow:hidden; box-shadow:0 8px 30px rgba(0,0,0,0.3); display:flex; flex-direction:column; min-height:600px; }
+    .chat-window-header { background:#282a36; color:white; padding:14px 20px; text-align:center; font-size:16px; font-weight:600; }
+    .chat-window-body { flex:1; padding:20px; display:flex; flex-direction:column; gap:12px; overflow-y:auto; background-size:cover; background-position:center; }
+    .chat-row { display:flex; gap:8px; align-items:flex-start; max-width:85%; }
+    .chat-row.me { align-self:flex-end; justify-content:flex-end; }
+    .chat-row.other { align-self:flex-start; justify-content:flex-start; }
+    .avatar { width:38px; height:38px; border-radius:50%; overflow:hidden; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:18px; font-weight:bold; color:#fff; background:#ccc; }
+    .avatar img { width:100%; height:100%; object-fit:cover; }
+    .message-content { display:flex; flex-direction:column; align-items:flex-start; }
+    .chat-row.me .message-content { align-items:flex-end; }
+    .msg-bubble { padding:10px 14px; border-radius:18px; font-size:15px; line-height:1.5; word-break:break-word; box-shadow:0 1px 2px rgba(0,0,0,0.08); background:white; }
+    .chat-row.me .msg-bubble { background:#95ec69; border-bottom-right-radius:4px; }
+    .chat-row.other .msg-bubble { background:white; border-bottom-left-radius:4px; }
+    .msg-time { font-size:11px; color:#999; margin-top:4px; padding:0 4px; }
+    .red-packet { background:#f43f3f !important; color:#fff !important; text-align:center; }
+    .gift-bubble { background:#ffd700 !important; color:#333 !important; }
+    .test-card { background:#e6f7ff !important; border:1px solid #91d5ff; cursor:pointer; }
+    .call-bubble { background:#f0f0f0 !important; color:#333; }
+    .letter-bubble { background:#fffbe6 !important; border:1px dashed #d4b106; }
+    .voice-bubble { display:flex; align-items:center; gap:6px; background:#f0f0f0; }
+    .location-bubble { background:#e8f5e9; }
+    .file-bubble { background:#f5f5f5; border:1px solid #ddd; }
+    .transfer-bubble { background:#ff9800; color:white; }
+    .quote-block { background:rgba(0,0,0,0.05); padding:6px 8px; border-left:3px solid #999; border-radius:4px; margin-bottom:6px; font-size:13px; }
+    .quote-block .quote-name { font-weight:600; }
+    .quote-block .quote-content { color:#666; }
+    .read-status { font-size:11px; color:#aaa; margin-left:4px; }
+    .hidden { display:none !important; }
+    @media (max-width:768px) {
+      .app-container { flex-direction:column; }
+      .settings-panel { width:100%; height:auto; position:static; border-right:none; border-bottom:1px solid #44475a; }
+      .chat-window { min-height:400px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 封面 -->
+  <div class="cover" id="cover">
+    <div class="cover-title">屿㤏</div>
+    <div class="cover-sub">聊天字卡</div>
+    <button class="cover-btn" id="coverBtn">进入</button>
+  </div>
+
+  <!-- 主界面 -->
+  <div class="app-container" id="mainApp" style="display:none;">
+    <div class="settings-panel" id="settingsPanel">
+      <h2>⚙️ 聊天设置</h2>
+
+      <div class="form-group">
+        <label>导入链接</label>
+        <div style="display:flex; gap:6px;">
+          <input type="text" id="importLink" placeholder="粘贴链接">
+          <button class="btn btn-primary" id="importBtn">导入</button>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>我的昵称</label>
+        <input type="text" id="myName" value="我">
+        <label style="margin-top:6px;">我的头像URL</label>
+        <input type="text" id="myAvatar" placeholder="留空自动用首字">
+      </div>
+      <div class="form-group">
+        <label>对方昵称</label>
+        <input type="text" id="otherName" value="对方">
+        <label style="margin-top:6px;">对方头像URL</label>
+        <input type="text" id="otherAvatar" placeholder="留空自动用首字">
+      </div>
+
+      <div class="form-group">
+        <label>消息类型</label>
+        <select id="msgType">
+          <option value="text">文本</option>
+          <option value="emoji">表情包</option>
+          <option value="image">图片</option>
+          <option value="redpacket">红包</option>
+          <option value="gift">礼物</option>
+          <option value="test">测一测</option>
+          <option value="call">通话</option>
+          <option value="letter">写信</option>
+          <option value="voice">语音条</option>
+          <option value="location">位置分享</option>
+          <option value="file">文件</option>
+          <option value="transfer">转账</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>发送者</label>
+        <select id="senderSelect">
+          <option value="me">我</option>
+          <option value="other">对方</option>
+        </select>
+        <label style="margin-top:6px;">时间</label>
+        <input type="time" id="msgTime" value="12:00">
+      </div>
+      <div id="dynamicFields"></div>
+
+      <div class="form-group">
+        <label>引用回复（可选，输入消息序号）</label>
+        <input type="number" id="replyTo" min="1" placeholder="留空不回复">
+      </div>
+      <div class="form-group">
+        <label>已读状态</label>
+        <select id="readStatus">
+          <option value="none">无</option>
+          <option value="read">已读</option>
+          <option value="unread">未读</option>
+        </select>
+      </div>
+
+      <button class="btn btn-primary" id="addMsgBtn" style="width:100%;">添加消息</button>
+
+      <div id="messageList" style="margin-top:10px; max-height:200px; overflow-y:auto;"></div>
+
+      <div class="form-group" style="margin-top:12px;">
+        <label>气泡主题</label>
+        <div class="theme-selector" id="themeSelector">
+          <div class="theme-dot active" data-theme="green" style="background:#95ec69;"></div>
+          <div class="theme-dot" data-theme="blue" style="background:#a8d8ea;"></div>
+          <div class="theme-dot" data-theme="pink" style="background:#f8b4c8;"></div>
+          <div class="theme-dot" data-theme="purple" style="background:#c9b1ff;"></div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>聊天背景（颜色或图片URL）</label>
+        <input type="text" id="chatBg" placeholder="如 #f0f2f5 或 https://...">
+      </div>
+      <div class="form-group">
+        <label>气泡圆角（px）</label>
+        <input type="number" id="borderRadius" value="18" min="0" max="40">
+      </div>
+      <div class="form-group">
+        <label>字体大小（px）</label>
+        <input type="number" id="fontSize" value="15" min="10" max="30">
+      </div>
+      <div class="form-group">
+        <label>
+          <input type="checkbox" id="showAvatar" checked> 显示头像
+        </label>
+        <label style="margin-left:12px;">
+          <input type="checkbox" id="showTime" checked> 显示时间
+        </label>
+      </div>
+    </div>
+
+    <div class="preview-area">
+      <div class="chat-window">
+        <div class="chat-window-header" id="chatHeader">聊天记录</div>
+        <div class="chat-window-body" id="chatBody">
+          <div style="text-align:center; color:#aaa; margin-top:100px;">暂无消息，请添加</div>
+        </div>
+      </div>
+      <div style="display:flex; gap:10px; margin-top:16px; flex-wrap:wrap; justify-content:center;">
+        <button class="btn btn-primary" id="copyLinkBtn">复制链接</button>
+        <button class="btn btn-primary" id="saveImageBtn">保存图片</button>
+        <button class="btn btn-danger" id="resetBtn">清空重置</button>
+      </div>
+      <p style="margin-top:8px; color:#7bd6c3; font-size:14px;" id="tip"></p>
+    </div>
+  </div>
+
+  <script>
+    (function() {
+      // 封面逻辑
+      const cover = document.getElementById('cover');
+      const coverBtn = document.getElementById('coverBtn');
+      const mainApp = document.getElementById('mainApp');
+
+      // 判断是否携带数据
+      const urlParams = new URLSearchParams(location.search);
+      const hasData = urlParams.has('data');
+
+      if (hasData) {
+        // 有数据，直接进入主界面
+        cover.classList.add('hidden');
+        mainApp.style.display = 'flex';
+      } else {
+        // 无数据，显示封面，等待点击
+        mainApp.style.display = 'none';
+        cover.classList.remove('hidden');
+      }
+
+      coverBtn.addEventListener('click', function() {
+        cover.classList.add('hidden');
+        mainApp.style.display = 'flex';
+      });
+
+      // 也可以点击封面任意位置进入
+      cover.addEventListener('click', function(e) {
+        if (e.target === cover) {
+          cover.classList.add('hidden');
+          mainApp.style.display = 'flex';
+        }
+      });
+
+      // 以下为主界面脚本（与原版相同）
+      let messages = [];
+      let currentTheme = 'green';
+      let participants = {
+        me: { name: '我', avatar: '' },
+        other: { name: '对方', avatar: '' }
+      };
+
+      const themeColors = {
+        green: '#95ec69',
+        blue: '#a8d8ea',
+        pink: '#f8b4c8',
+        purple: '#c9b1ff'
+      };
+
+      const msgType = document.getElementById('msgType');
+      const senderSelect = document.getElementById('senderSelect');
+      const msgTime = document.getElementById('msgTime');
+      const dynamicFields = document.getElementById('dynamicFields');
+      const addMsgBtn = document.getElementById('addMsgBtn');
+      const messageList = document.getElementById('messageList');
+      const chatBody = document.getElementById('chatBody');
+      const chatHeader = document.getElementById('chatHeader');
+      const themeSelector = document.getElementById('themeSelector');
+      const copyLinkBtn = document.getElementById('copyLinkBtn');
+      const saveImageBtn = document.getElementById('saveImageBtn');
+      const resetBtn = document.getElementById('resetBtn');
+      const importLink = document.getElementById('importLink');
+      const importBtn = document.getElementById('importBtn');
+      const tip = document.getElementById('tip');
+      const myNameInput = document.getElementById('myName');
+      const myAvatarInput = document.getElementById('myAvatar');
+      const otherNameInput = document.getElementById('otherName');
+      const otherAvatarInput = document.getElementById('otherAvatar');
+      const replyToInput = document.getElementById('replyTo');
+      const readStatusSelect = document.getElementById('readStatus');
+      const chatBgInput = document.getElementById('chatBg');
+      const borderRadiusInput = document.getElementById('borderRadius');
+      const fontSizeInput = document.getElementById('fontSize');
+      const showAvatarCheck = document.getElementById('showAvatar');
+      const showTimeCheck = document.getElementById('showTime');
+
+      function setDefaultTime() {
+        const now = new Date();
+        msgTime.value = String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0');
+      }
+      setDefaultTime();
+
+      function updateDynamicFields() {
+        const type = msgType.value;
+        let html = '';
+        switch(type) {
+          case 'text':
+            html = '<div class="form-group"><label>内容</label><textarea id="textContent" rows="2" placeholder="输入消息内容"></textarea></div>';
+            break;
+          case 'emoji':
+            html = '<div class="form-group"><label>表情</label><input type="text" id="emojiContent" placeholder="输入一个emoji，如 😂"></div>';
+            break;
+          case 'image':
+            html = '<div class="form-group"><label>图片URL</label><input type="text" id="imageUrl" placeholder="输入图片链接，留空使用占位图"></div>';
+            break;
+          case 'redpacket':
+            html = '<div class="form-group"><label>金额</label><input type="number" id="redAmount" placeholder="输入金额"></div><div class="form-group"><label>祝福语</label><input type="text" id="redWish" value="恭喜发财，大吉大利"></div>';
+            break;
+          case 'gift':
+            html = '<div class="form-group"><label>礼物名称</label><input type="text" id="giftName" placeholder="如 玫瑰花"></div>';
+            break;
+          case 'test':
+            html = '<div class="form-group"><label>测试标题</label><input type="text" id="testTitle" placeholder="如：测测你的性格"></div><div class="form-group"><label>测试结果</label><input type="text" id="testResult" placeholder="如：你是外向的人"></div>';
+            break;
+          case 'call':
+            html = '<div class="form-group"><label>通话类型</label><select id="callType"><option value="voice">语音通话</option><option value="video">视频通话</option></select></div><div class="form-group"><label>时长</label><input type="text" id="callDuration" placeholder="如 05:32"></div>';
+            break;
+          case 'letter':
+            html = '<div class="form-group"><label>信件标题</label><input type="text" id="letterTitle" placeholder="标题"></div><div class="form-group"><label>信件内容</label><textarea id="letterBody" rows="3" placeholder="写下你想说的话"></textarea></div>';
+            break;
+          case 'voice':
+            html = '<div class="form-group"><label>语音时长（秒）</label><input type="number" id="voiceDuration" placeholder="如 15"></div>';
+            break;
+          case 'location':
+            html = '<div class="form-group"><label>地点名称</label><input type="text" id="locationName" placeholder="如 北京天安门"></div><div class="form-group"><label>地址详情</label><input type="text" id="locationAddress" placeholder="详细地址"></div>';
+            break;
+          case 'file':
+            html = '<div class="form-group"><label>文件名</label><input type="text" id="fileName" placeholder="如 报告.pdf"></div><div class="form-group"><label>文件大小</label><input type="text" id="fileSize" placeholder="如 2.5MB"></div>';
+            break;
+          case 'transfer':
+            html = '<div class="form-group"><label>转账金额</label><input type="number" id="transferAmount" placeholder="如 100"></div><div class="form-group"><label>备注</label><input type="text" id="transferNote" placeholder="如 请你喝奶茶"></div>';
+            break;
+        }
+        dynamicFields.innerHTML = html;
+      }
+      updateDynamicFields();
+      msgType.addEventListener('change', updateDynamicFields);
+
+      function getMessageData() {
+        const type = msgType.value;
+        const time = msgTime.value || '12:00';
+        const sender = senderSelect.value;
+        let content = '';
+        let extra = { type };
+
+        switch(type) {
+          case 'text':
+            content = document.getElementById('textContent')?.value.trim() || '';
+            break;
+          case 'emoji':
+            content = document.getElementById('emojiContent')?.value.trim() || '😊';
+            break;
+          case 'image':
+            content = document.getElementById('imageUrl')?.value.trim() || '';
+            extra.url = content;
+            break;
+          case 'redpacket':
+            content = document.getElementById('redWish')?.value.trim() || '恭喜发财，大吉大利';
+            extra.amount = document.getElementById('redAmount')?.value.trim() || '0.00';
+            break;
+          case 'gift':
+            content = document.getElementById('giftName')?.value.trim() || '礼物';
+            break;
+          case 'test':
+            content = document.getElementById('testTitle')?.value.trim() || '测一测';
+            extra.result = document.getElementById('testResult')?.value.trim() || '结果';
+            break;
+          case 'call':
+            const ct = document.getElementById('callType')?.value || 'voice';
+            const dur = document.getElementById('callDuration')?.value.trim() || '00:00';
+            content = (ct === 'video' ? '📹 视频通话' : '📞 语音通话') + ' ' + dur;
+            extra.callType = ct;
+            extra.duration = dur;
+            break;
+          case 'letter':
+            content = document.getElementById('letterTitle')?.value.trim() || '信件';
+            extra.body = document.getElementById('letterBody')?.value.trim() || '';
+            break;
+          case 'voice':
+            content = document.getElementById('voiceDuration')?.value.trim() || '0';
+            extra.duration = content;
+            content = '语音 ' + content + '″';
+            break;
+          case 'location':
+            content = document.getElementById('locationName')?.value.trim() || '位置';
+            extra.address = document.getElementById('locationAddress')?.value.trim() || '';
+            break;
+          case 'file':
+            content = document.getElementById('fileName')?.value.trim() || '文件';
+            extra.size = document.getElementById('fileSize')?.value.trim() || '';
+            break;
+          case 'transfer':
+            content = document.getElementById('transferNote')?.value.trim() || '';
+            extra.amount = document.getElementById('transferAmount')?.value.trim() || '0.00';
+            break;
+        }
+
+        const replyTo = parseInt(replyToInput.value) || null;
+        const readStatus = readStatusSelect.value;
+
+        return { sender, content, time, extra, replyTo, readStatus };
+      }
+
+      function addMessage() {
+        const data = getMessageData();
+        if (data.extra.type === 'text' && !data.content) {
+          tip.textContent = '请输入内容';
+          return;
+        }
+        messages.push(data);
+        renderMessageList();
+        renderChatPreview();
+        tip.textContent = '';
+      }
+
+      function deleteMessage(index) {
+        messages.splice(index, 1);
+        renderMessageList();
+        renderChatPreview();
+      }
+
+      function getAvatarHtml(sender) {
+        const person = participants[sender] || participants.me;
+        const name = person.name || (sender === 'me' ? '我' : '对方');
+        const avatarUrl = person.avatar || '';
+        if (!showAvatarCheck.checked) return '';
+        if (avatarUrl) {
+          return `<div class="avatar"><img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(name)}"></div>`;
+        } else {
+          const char = name.charAt(0) || '?';
+          const bgColor = sender === 'me' ? '#4a90d9' : '#f0a020';
+          return `<div class="avatar" style="background:${bgColor};">${escapeHtml(char)}</div>`;
+        }
+      }
+
+      function updateParticipants() {
+        participants.me.name = myNameInput.value.trim() || '我';
+        participants.me.avatar = myAvatarInput.value.trim();
+        participants.other.name = otherNameInput.value.trim() || '对方';
+        participants.other.avatar = otherAvatarInput.value.trim();
+        renderMessageList();
+        renderChatPreview();
+      }
+
+      myNameInput.addEventListener('input', updateParticipants);
+      myAvatarInput.addEventListener('input', updateParticipants);
+      otherNameInput.addEventListener('input', updateParticipants);
+      otherAvatarInput.addEventListener('input', updateParticipants);
+
+      function renderMessageList() {
+        if (!messages.length) {
+          messageList.innerHTML = '<div style="text-align:center;color:#aaa;padding:10px;">暂无消息</div>';
+          return;
+        }
+        let html = '';
+        messages.forEach((msg, i) => {
+          const senderName = msg.sender === 'me' ? participants.me.name : participants.other.name;
+          let typeIcon = '';
+          switch(msg.extra.type) {
+            case 'image': typeIcon = '🖼️'; break;
+            case 'redpacket': typeIcon = '🧧'; break;
+            case 'gift': typeIcon = '🎁'; break;
+            case 'test': typeIcon = '📝'; break;
+            case 'call': typeIcon = '📞'; break;
+            case 'letter': typeIcon = '✉️'; break;
+            case 'emoji': typeIcon = '😊'; break;
+            case 'voice': typeIcon = '🎤'; break;
+            case 'location': typeIcon = '📍'; break;
+            case 'file': typeIcon = '📁'; break;
+            case 'transfer': typeIcon = '💰'; break;
+            default: typeIcon = '💬';
+          }
+          html += `<div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px solid #44475a; font-size:13px;">
+            <div><strong>${escapeHtml(senderName)}</strong> ${typeIcon} ${escapeHtml(msg.content)} <span style="color:#888;">(${msg.time})</span></div>
+            <button class="btn btn-danger btn-sm" data-index="${i}">删除</button>
+          </div>`;
+        });
+        messageList.innerHTML = html;
+        messageList.querySelectorAll('button[data-index]').forEach(btn => {
+          btn.addEventListener('click', function() {
+            deleteMessage(parseInt(this.dataset.index));
+          });
+        });
+      }
+
+      function renderChatPreview() {
+        if (!messages.length) {
+          chatBody.innerHTML = '<div style="text-align:center; color:#aaa; margin-top:100px;">暂无消息，请添加</div>';
+          return;
+        }
+        chatHeader.textContent = '聊天记录';
+        const bgValue = chatBgInput.value.trim();
+        if (bgValue) {
+          if (bgValue.startsWith('http') || bgValue.startsWith('data:')) {
+            chatBody.style.backgroundImage = `url('${bgValue}')`;
+            chatBody.style.backgroundColor = 'transparent';
+          } else {
+            chatBody.style.backgroundImage = 'none';
+            chatBody.style.backgroundColor = bgValue;
+          }
+        } else {
+          chatBody.style.backgroundImage = 'none';
+          chatBody.style.backgroundColor = '#f0f2f5';
+        }
+        const fontSize = fontSizeInput.value || 15;
+        const radius = borderRadiusInput.value || 18;
+        document.querySelectorAll('.msg-bubble').forEach(b => {
+          b.style.fontSize = fontSize + 'px';
+          b.style.borderRadius = radius + 'px';
+        });
+
+        let html = '';
+        messages.forEach((msg, index) => {
+          const isMe = msg.sender === 'me';
+          const isOther = msg.sender === 'other';
+          const bubbleColor = isMe ? themeColors[currentTheme] : '#fff';
+          let bubbleContent = '';
+          const extra = msg.extra;
+
+          let quoteHtml = '';
+          if (msg.replyTo && messages[msg.replyTo - 1]) {
+            const quoted = messages[msg.replyTo - 1];
+            const quotedName = quoted.sender === 'me' ? participants.me.name : participants.other.name;
+            quoteHtml = `<div class="quote-block"><span class="quote-name">${escapeHtml(quotedName)}</span><br><span class="quote-content">${escapeHtml(quoted.content)}</span></div>`;
+          }
+
+          switch(extra.type) {
+            case 'text':
+              bubbleContent = `<span>${escapeHtml(msg.content)}</span>`;
+              break;
+            case 'emoji':
+              bubbleContent = `<span style="font-size:40px;">${escapeHtml(msg.content)}</span>`;
+              break;
+            case 'image':
+              if (msg.content) {
+                bubbleContent = `<img src="${escapeHtml(msg.content)}" style="max-width:200px;border-radius:10px;" onerror="this.style.display='none'">`;
+              } else {
+                bubbleContent = `<div style="width:200px;height:120px;background:#e0e0e0;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#888;">图片</div>`;
+              }
+              break;
+            case 'redpacket':
+              bubbleContent = `<div style="text-align:center;font-size:18px;">🧧 ${escapeHtml(extra.amount)}元</div><div style="font-size:13px;">${escapeHtml(msg.content)}</div>`;
+              break;
+            case 'gift':
+              bubbleContent = `<div style="text-align:center;font-size:30px;">🎁</div><div>${escapeHtml(msg.content)}</div>`;
+              break;
+            case 'test':
+              bubbleContent = `<div style="font-weight:600;">📝 ${escapeHtml(msg.content)}</div><div style="font-size:13px;margin-top:5px;color:#555;">点击查看结果</div><div class="test-result hidden" style="margin-top:5px;font-size:14px;font-weight:600;">${escapeHtml(extra.result)}</div>`;
+              break;
+            case 'call':
+              bubbleContent = `<div style="display:flex;align-items:center;gap:8px;"><span style="font-size:24px;">${extra.callType === 'video' ? '📹' : '📞'}</span><span>${escapeHtml(extra.callType === 'video' ? '视频通话' : '语音通话')} ${escapeHtml(extra.duration)}</span></div>`;
+              break;
+            case 'letter':
+              bubbleContent = `<div style="font-weight:600;">✉️ ${escapeHtml(msg.content)}</div><div style="font-size:13px;margin-top:5px;white-space:pre-wrap;">${escapeHtml(extra.body)}</div>`;
+              break;
+            case 'voice':
+              bubbleContent = `<span style="font-size:20px;">🎤</span> ${escapeHtml(extra.duration)}″`;
+              break;
+            case 'location':
+              bubbleContent = `<div style="font-size:18px;">📍</div><div style="font-weight:600;">${escapeHtml(msg.content)}</div>${extra.address ? `<div style="font-size:13px;color:#666;">${escapeHtml(extra.address)}</div>` : ''}`;
+              break;
+            case 'file':
+              bubbleContent = `<div style="font-size:20px;">📁</div><div style="font-weight:600;">${escapeHtml(msg.content)}</div>${extra.size ? `<div style="font-size:12px;color:#666;">${escapeHtml(extra.size)}</div>` : ''}`;
+              break;
+            case 'transfer':
+              bubbleContent = `<div style="text-align:center;font-size:18px;">💰 ${escapeHtml(extra.amount)}元</div>${msg.content ? `<div style="font-size:13px;">${escapeHtml(msg.content)}</div>` : ''}`;
+              break;
+            default:
+              bubbleContent = `<span>${escapeHtml(msg.content)}</span>`;
+          }
+
+          let bubbleClass = '';
+          if (extra.type === 'redpacket') bubbleClass = ' red-packet';
+          if (extra.type === 'gift') bubbleClass = ' gift-bubble';
+          if (extra.type === 'test') bubbleClass = ' test-card';
+          if (extra.type === 'call') bubbleClass = ' call-bubble';
+          if (extra.type === 'letter') bubbleClass = ' letter-bubble';
+          if (extra.type === 'voice') bubbleClass = ' voice-bubble';
+          if (extra.type === 'location') bubbleClass = ' location-bubble';
+          if (extra.type === 'file') bubbleClass = ' file-bubble';
+          if (extra.type === 'transfer') bubbleClass = ' transfer-bubble';
+
+          const avatarHtml = getAvatarHtml(msg.sender);
+          const readHtml = isMe && msg.readStatus !== 'none' ? `<span class="read-status">${msg.readStatus === 'read' ? '已读' : '未读'}</span>` : '';
+          const timeHtml = showTimeCheck.checked ? `<div class="msg-time">${msg.time}${readHtml}</div>` : '';
+
+          const messageContent = `
+            <div class="message-content">
+              ${quoteHtml}
+              <div class="msg-bubble${bubbleClass}" style="background:${bubbleColor};" data-test="${extra.type === 'test' ? 'true' : ''}">
+                ${bubbleContent}
+              </div>
+              ${timeHtml}
+            </div>
+          `;
+
+          html += `
+            <div class="chat-row ${isMe ? 'me' : 'other'}">
+              ${isMe ? messageContent + avatarHtml : avatarHtml + messageContent}
+            </div>
+          `;
+        });
+
+        chatBody.innerHTML = html;
+
+        document.querySelectorAll('.msg-bubble').forEach(b => {
+          b.style.fontSize = fontSize + 'px';
+          b.style.borderRadius = radius + 'px';
+        });
+
+        chatBody.querySelectorAll('.msg-bubble[data-test="true"]').forEach(bubble => {
+          bubble.addEventListener('click', function() {
+            const resultDiv = this.querySelector('.test-result');
+            if (resultDiv) resultDiv.classList.toggle('hidden');
+          });
+        });
+      }
+
+      function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+      }
+
+      themeSelector.addEventListener('click', function(e) {
+        const dot = e.target.closest('.theme-dot');
+        if (!dot) return;
+        currentTheme = dot.dataset.theme;
+        themeSelector.querySelectorAll('.theme-dot').forEach(d => d.classList.remove('active'));
+        dot.classList.add('active');
+        renderChatPreview();
+      });
+
+      chatBgInput.addEventListener('input', renderChatPreview);
+      borderRadiusInput.addEventListener('input', renderChatPreview);
+      fontSizeInput.addEventListener('input', renderChatPreview);
+      showAvatarCheck.addEventListener('change', renderChatPreview);
+      showTimeCheck.addEventListener('change', renderChatPreview);
+
+      addMsgBtn.addEventListener('click', addMessage);
+
+      function buildUrl() {
+        const data = {
+          theme: currentTheme,
+          participants,
+          messages,
+          settings: {
+            chatBg: chatBgInput.value.trim(),
+            borderRadius: borderRadiusInput.value,
+            fontSize: fontSizeInput.value,
+            showAvatar: showAvatarCheck.checked,
+            showTime: showTimeCheck.checked
+          }
+        };
+        const params = new URLSearchParams();
+        params.set('data', encodeURIComponent(JSON.stringify(data)));
+        return location.origin + location.pathname + '?' + params.toString();
+      }
+
+      function loadFromUrl() {
+        const params = new URLSearchParams(location.search);
+        const dataStr = params.get('data');
+        if (dataStr) {
+          try {
+            const data = JSON.parse(decodeURIComponent(dataStr));
+            if (data.theme) {
+              currentTheme = data.theme;
+              const dot = themeSelector.querySelector(`[data-theme="${currentTheme}"]`);
+              if (dot) {
+                themeSelector.querySelectorAll('.theme-dot').forEach(d => d.classList.remove('active'));
+                dot.classList.add('active');
+              }
+            }
+            if (data.participants) {
+              participants = data.participants;
+              myNameInput.value = participants.me.name || '我';
+              myAvatarInput.value = participants.me.avatar || '';
+              otherNameInput.value = participants.other.name || '对方';
+              otherAvatarInput.value = participants.other.avatar || '';
+            }
+            if (data.settings) {
+              chatBgInput.value = data.settings.chatBg || '';
+              borderRadiusInput.value = data.settings.borderRadius || 18;
+              fontSizeInput.value = data.settings.fontSize || 15;
+              showAvatarCheck.checked = data.settings.showAvatar !== false;
+              showTimeCheck.checked = data.settings.showTime !== false;
+            }
+            if (Array.isArray(data.messages)) {
+              messages = data.messages.filter(m => m.sender && m.content !== undefined && m.time && m.extra);
+            }
+            renderMessageList();
+            renderChatPreview();
+            document.getElementById('settingsPanel').classList.add('hidden');
+          } catch(e) { console.error(e); }
+        }
+      }
+
+      copyLinkBtn.addEventListener('click', async function() {
+        if (!messages.length) { tip.textContent = '请先添加消息'; return; }
+        updateParticipants();
+        const url = buildUrl();
+        if (location.protocol !== 'file:') history.replaceState(null, '', url);
+        try {
+          await navigator.clipboard.writeText(url);
+          tip.textContent = '链接已复制';
+        } catch(err) {
+          const ta = document.createElement('textarea'); ta.value = url; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+          tip.textContent = '链接已复制';
+        }
+      });
+
+      saveImageBtn.addEventListener('click', function() {
+        if (!messages.length) { tip.textContent = '请先添加消息'; return; }
+        tip.textContent = '请使用浏览器截图功能保存预览区';
+      });
+
+      resetBtn.addEventListener('click', function() {
+        messages = [];
+        currentTheme = 'green';
+        participants = { me: { name: '我', avatar: '' }, other: { name: '对方', avatar: '' } };
+        myNameInput.value = '我'; myAvatarInput.value = ''; otherNameInput.value = '对方'; otherAvatarInput.value = '';
+        chatBgInput.value = ''; borderRadiusInput.value = 18; fontSizeInput.value = 15;
+        showAvatarCheck.checked = true; showTimeCheck.checked = true;
+        themeSelector.querySelectorAll('.theme-dot').forEach(d => d.classList.remove('active'));
+        themeSelector.querySelector('[data-theme="green"]').classList.add('active');
+        renderMessageList(); renderChatPreview();
+        chatHeader.textContent = '聊天记录';
+        document.getElementById('settingsPanel').classList.remove('hidden');
+        if (location.protocol !== 'file:') history.replaceState(null, '', location.pathname);
+        tip.textContent = '';
+      });
+
+      importBtn.addEventListener('click', function() {
+        const url = importLink.value.trim();
+        if (!url) { tip.textContent = '请输入链接'; return; }
+        try {
+          const urlObj = new URL(url);
+          const dataStr = urlObj.searchParams.get('data');
+          if (dataStr) {
+            const data = JSON.parse(decodeURIComponent(dataStr));
+            if (data.theme) {
+              currentTheme = data.theme;
+              const dot = themeSelector.querySelector(`[data-theme="${currentTheme}"]`);
+              if (dot) { themeSelector.querySelectorAll('.theme-dot').forEach(d => d.classList.remove('active')); dot.classList.add('active'); }
+            }
+            if (data.participants) {
+              participants = data.participants;
+              myNameInput.value = participants.me.name || '我';
+              myAvatarInput.value = participants.me.avatar || '';
+              otherNameInput.value = participants.other.name || '对方';
+              otherAvatarInput.value = participants.other.avatar || '';
+            }
+            if (data.settings) {
+              chatBgInput.value = data.settings.chatBg || '';
+              borderRadiusInput.value = data.settings.borderRadius || 18;
+              fontSizeInput.value = data.settings.fontSize || 15;
+              showAvatarCheck.checked = data.settings.showAvatar !== false;
+              showTimeCheck.checked = data.settings.showTime !== false;
+            }
+            if (Array.isArray(data.messages)) {
+              messages = data.messages.filter(m => m.sender && m.content !== undefined && m.time && m.extra);
+            }
+            renderMessageList(); renderChatPreview();
+            document.getElementById('settingsPanel').classList.add('hidden');
+            tip.textContent = '导入成功';
+          } else { tip.textContent = '链接数据无效'; }
+        } catch(e) { tip.textContent = '链接格式错误'; }
+      });
+
+      // 初始化主界面
+      chatHeader.textContent = '聊天记录';
+      renderChatPreview();
+      window.addEventListener('DOMContentLoaded', function() {
+        if (hasData) {
+          loadFromUrl();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
